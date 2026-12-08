@@ -2244,8 +2244,10 @@ $('setBtn').onclick=()=>{
   $('voiceNote').textContent=tts?'Голоса берутся из системы телефона. Если нужного голоса нет: iPhone — Настройки → Универсальный доступ → Устный контент → Голоса; Android — Настройки → Синтез речи. Там же можно скачать улучшенные голоса.':'Этот браузер не умеет озвучивать текст.';
   syncVoiceUI();$('sheet').hidden=false;$('setClose').focus();
 };
-$('setClose').onclick=()=>{$('sheet').hidden=true};
-$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheet').hidden=true});
+/* after closing settings, the shelf comes back instead of the built-in sample, once there are real books */
+function shelfIfSample(){if(book&&book.id===SAMPLE_ID&&$('shelf').hidden&&!dlState.size&&[...metaMap.values()].some(m=>m.id!==SAMPLE_ID&&!m.builtin))showShelf()}
+$('setClose').onclick=()=>{$('sheet').hidden=true;shelfIfSample()};
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet')){$('sheet').hidden=true;shelfIfSample()}});
 sel.onchange=()=>setTargetLang(sel.value);
 $('langBtn').onclick=()=>{const l=S.lang==='ru'?'en':'ru';
   if(book&&book.srcLang===l){toast('Книга уже на этом языке.',2500);return}
@@ -2702,7 +2704,7 @@ async function openExport(id){
   $('expPrep').textContent=st.pend?'Распознать и перевести всё ('+st.pend+' стр. осталось), потом скачать':'Сначала перевести всю книгу, потом скачать';$('expPics').closest('label').hidden=!(book.paged||(book.images&&book.images.length));
   hideShelf();$('expSheet').hidden=false;
 }
-$('expClose').onclick=()=>{$('expSheet').hidden=true};
+$('expClose').onclick=()=>{$('expSheet').hidden=true;shelfIfSample()};
 $('expPrep').onclick=()=>{$('expSheet').hidden=true;startPrep(false,0);trDoneShown[book.id+':'+S.lang]=false;toast('Перевожу всю книгу с первой страницы. Ход виден в плеере. Когда всё будет готово, кнопка ⬇ вверху загорится синим, а на полке появится «Скачать перевод».',8000)};
 /* iPhone: a reader opened from the home screen icon cannot download files with a link, so the file is handed
    to the iPhone share menu («Сохранить в Файлы», Telegram, AirDrop). The menu opens only from a tap, so when
