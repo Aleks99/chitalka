@@ -2361,10 +2361,10 @@ function sampleMeta(){return {id:SAMPLE_ID,title:'Персиковый исто�
 let resumed=false;
 let userActed=false;['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{userActed=true},{capture:true,once:true}));
 function resumeLast(){
-  if(resumed||S.resumeLast===false||userActed)return;resumed=true;
-  if(book&&book.id!==SAMPLE_ID)return;
+  if(resumed||S.resumeLast===false||userActed)return;
+  if(book&&book.id!==SAMPLE_ID){resumed=true;return}
   const last=[...metaMap.values()].filter(m=>!m.builtin&&m.lastOpened&&!m.done).sort((a,b)=>b.lastOpened-a.lastOpened)[0];
-  if(!last)return;
+  if(!last)return;resumed=true;
   toast('Продолжаю «'+last.title+'» с того места, где вы остановились',3500);
   openShelfBook(last.id);
 }
@@ -2527,7 +2527,7 @@ const pct=m=>Math.round((m.done?1:m.progress||0)*100);
 const reading=m=>!m.done&&(m.progress||0)>0.005;
 const FILTERS={all:['Все',()=>true],reading:['Читаю',reading],want:['Хочу прочесть',m=>m.want],fav:['Избранное',m=>m.fav],done:['Прочитано',m=>m.done]};
 function renderShelf(){
-  const list=[...metaMap.values()];
+  const list=[...metaMap.values()].filter(m=>m.id!==SAMPLE_ID||![...metaMap.values()].some(x=>x.id!==SAMPLE_ID&&!x.builtin));
   const n=list.filter(m=>!m.builtin).length,rd=list.filter(reading).length,dn=list.filter(m=>m.done).length;
   $('shelfStat').textContent=(n?n+' '+plural(n,'книга','книги','книг')+' · читаю '+rd+' · прочитано '+dn:'Добавьте первую книгу');
   const cs=$('cloudStat');if(cs){cs.className='cstat '+(Cloud.ok&&!Cloud.err&&Cloud.as?'ok':Cloud.ok===false&&Cloud.why?'bad':'wait');
@@ -2938,6 +2938,8 @@ async function pullShelf(){if(!(await Cloud.ready))return;
         for(const k of ['parts','uploaded','coverAsset'])if(loc[k]==null&&c[k]!=null){loc[k]=c[k];ch=true}}}
     if(ch)renderShelfSoon()}catch(e){}
   syncKeys();
+  /* on a new device the shelf comes from the cloud only now, so the last book is opened now instead of the sample */
+  resumeLast();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){clearTimeout(pullT);pullT=setTimeout(pullShelf,800)}else flushPlace()});
 window.addEventListener('pagehide',flushPlace);
