@@ -509,6 +509,7 @@ input[type=range]{width:55%;accent-color:var(--accent)}
       <button type="button" id="expEpub"><b>EPUB</b><span>Apple Books, PocketBook, читалки</span></button>
       <button type="button" id="expTxt"><b>TXT</b><span>только текст, самый маленький</span></button>
       <button type="button" id="expHtml"><b>HTML</b><span>открыть в браузере</span></button>
+      <button type="button" id="expClaude"><b>📤 Для Claude</b><span>китайский + русский по страницам; положить в папку «Переводы из читалки» на F:</span></button>
     </div>
     <p class="exp-h">На другое устройство</p>
     <label class="check"><input type="checkbox" id="moveKeys" checked>Положить в файл и мои ключи переводчиков (на другом устройстве не придётся вставлять их заново)</label>
@@ -2960,7 +2961,7 @@ async function exportBook(kind,auto){
   $('expSheet').hidden=true;const name=(book.title||'книга').replace(/[\\/:*?"<>|]/g,'_').slice(0,80);
   try{
     toast('Собираю книгу…',0);
-    const secs=await expSections(o.pics,(i,n)=>{if(i%5===0)toast('Собираю картинки страниц: '+(i+1)+' из '+n,0)});
+    const secs=await expSections(kind==='claude'?false:o.pics,(i,n)=>{if(i%5===0)toast('Собираю картинки страниц: '+(i+1)+' из '+n,0)});
     if(kind==='epub'){
       const JSZip=await lib('zip'),z=new JSZip();
       z.file('mimetype','application/epub+zip',{compression:'STORE'});
@@ -2988,6 +2989,17 @@ async function exportBook(kind,auto){
       toast('Упаковываю файл…',0);
       const blob=await z.generateAsync({type:'blob',mimeType:'application/epub+zip',compression:'DEFLATE'});
       await saveFile(name+' (с переводом).epub',blob);
+    }else if(kind==='claude'){
+      const out={format:'chitalka-claude-1',title:book.title||'',id:book.id,paged:!!book.paged,exported:new Date().toISOString(),lang:S.lang,sections:[]};
+      let all=0,done=0;
+      for(const sc of secs){const ps=[];
+        for(const x of sc.paras){if(x.img!=null)continue;if(x.missing){ps.push({missing:true});continue}
+          all++;if(x.tr)done++;const p={zh:x.src,ru:x.tr||''};if(x.pic)p.pic=true;if(x.note)p.note=x.note;
+          if(x.gl&&x.gl.length)p.gl=x.gl.map(g=>[g.w,g.p||'',g.m]);ps.push(p)}
+        out.sections.push({page:sc.page!=null?sc.page+1:null,title:sc.title,paras:ps})}
+      out.stats={paras:all,translated:done};
+      await saveFile(name+'.claude.json',new Blob([JSON.stringify(out,null,0)],{type:'application/json'}));
+      toast('Файл для Claude сохранён: '+name+'.claude.json — положите его в папку «Переводы из читалки» на диске F:',6000);
     }else if(kind==='txt'){
       const L=[book.title,'='.repeat(Math.min(60,book.title.length+4)),''];
       for(const sc of secs){L.push('','— '+sc.title+' —','');
@@ -3018,6 +3030,7 @@ $('expEpub').onclick=()=>exportBook('epub');
 $('expPdf').onclick=()=>exportBook('pdf');
 $('expDocx').onclick=()=>exportBook('docx');
 $('expTxt').onclick=()=>exportBook('txt');
+$('expClaude').onclick=()=>exportBook('claude');
 $('expHtml').onclick=()=>exportBook('html');
 $('bmExp').onclick=()=>openExport(menuId);
 $('bmPrep').onclick=async()=>{const id=menuId;$('bookSheet').hidden=true;if(!book||book.id!==id){await openShelfBook(id);await sleep(1500)}startPrep()};
