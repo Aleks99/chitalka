@@ -2259,7 +2259,7 @@ let trT=0,trDoneShown={};
 function trSoon(now){clearTimeout(trT);trT=setTimeout(trTrack,now?50:1500)}
 function trTrack(){if(!book||book.id===SAMPLE_ID)return;const st=expStats(),full=st.pct>=100&&!st.pend,m=metaMap.get(book.id);
   $('dlBtn').classList.toggle('ready',full);
-  if(m){const tr=Object.assign({},m.tr);if(tr[S.lang]!==st.pct||!!(m.trFull||{})[S.lang]!==full){tr[S.lang]=st.pct;const tf=Object.assign({},m.trFull,{[S.lang]:full});shelfTouch(book.id,{tr,trFull:tf})}}
+  if(m){const tr=Object.assign({},m.tr);const tp=Object.assign({},m.trPend);if(tr[S.lang]!==st.pct||!!(m.trFull||{})[S.lang]!==full||(tp[S.lang]||0)!==(st.pend||0)){tr[S.lang]=st.pct;tp[S.lang]=st.pend||0;const tf=Object.assign({},m.trFull,{[S.lang]:full});shelfTouch(book.id,{tr,trFull:tf,trPend:tp})}}
   const k=book.id+':'+S.lang;if(full&&trDoneShown[k]===false)toast('Книга переведена полностью. Нажмите ⬇ вверху, чтобы скачать её.',7000);trDoneShown[k]=full}
 $('shSrc').onchange=e=>{S.showSrc=e.target.checked;saveS();applyView()};
 $('shTr').onchange=e=>{S.showTr=e.target.checked;saveS();applyView()};
@@ -2567,7 +2567,7 @@ function renderShelf(){
       el.querySelector('.bk-info').appendChild(st)}
     el.querySelector('.prog i').style.width=pct(m)+'%';
     if(!m.builtin){const lname={ru:'русский',en:'английский'}[S.lang]||S.lang,known=m.tr&&m.tr[S.lang]!=null;
-      if(!(m.trFull&&m.trFull[S.lang])){const b=document.createElement('button');b.type='button';b.className='bk-dl ghost';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>'+(known?'Переведено '+m.tr[S.lang]+'%':'Скачать перевод')+'</span>';
+      if(!(m.trFull&&m.trFull[S.lang])){const b=document.createElement('button');b.type='button';b.className='bk-dl ghost';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>'+(known?(m.trPend&&m.trPend[S.lang]?'Переведено '+Math.min(99,m.tr[S.lang])+'% · не распознано '+m.trPend[S.lang]+' стр.':'Переведено '+m.tr[S.lang]+'%'):'Скачать перевод')+'</span>';
         b.setAttribute('aria-label','Скачать «'+m.title+'» с переводом на '+lname);b.onclick=()=>openExport(m.id);el.querySelector('.bk-info').appendChild(b)}
       else{const b=document.createElement('button');b.type='button';b.className='bk-dl';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Скачать перевод</span>';
         b.setAttribute('aria-label','Скачать «'+m.title+'» с переводом на '+lname);b.onclick=()=>openExport(m.id);el.querySelector('.bk-info').appendChild(b)}
