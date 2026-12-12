@@ -1041,6 +1041,17 @@ function prepStats(){
   for(let i=prep.from;i<book.paras.length;i++){const q=book.paras[i];if(q.marker||!isText(q))continue;tot++;if(getTr(q.id)||srcLangOf(q)===S.lang||failed.has(S.lang+':'+q.id))ok++}
   return {tot,ok,pct:tot?Math.floor(ok/tot*100):100};
 }
+/* how much is left and roughly how long: work left = untranslated paragraphs + pages still to recognize (a page is about 6 paragraphs);
+   speed is measured over the last few minutes */
+function prepLeft(){if(!prepActive())return null;const st=prepStats();let pages=0;
+  for(let i=prep.from;i<book.paras.length;i++){const q=book.paras[i];if((q.ocr!=null&&!failed.has('ocr:'+q.id))||q.pend!=null)pages++}
+  const left=(st.tot-st.ok)+pages*6,now=Date.now();prep.hist=(prep.hist||[]).filter(h=>now-h[0]<240000);prep.hist.push([now,left]);
+  let eta=null;const h0=prep.hist[0];if(now-h0[0]>20000&&h0[1]>left)eta=Math.round(left/((h0[1]-left)/(now-h0[0])));
+  return {pct:st.pct,paras:st.tot-st.ok,pages,eta,left}}
+function etaTxt(ms){if(ms==null)return 'считаю время…';const m=Math.ceil(ms/60000);return m<=1?'меньше минуты':m<60?'≈ '+m+' мин':'≈ '+Math.floor(m/60)+' ч '+(m%60)+' мин'}
+function prepLine(){const L=prepLeft();if(!L)return '';
+  if(!L.left)return 'Всё готово'+(pendingExport&&pendingExport.id===book.id?', собираю '+pendingExport.kind.toUpperCase():'');
+  return 'Готово '+Math.min(99,L.pct)+'% · осталось '+(L.paras?L.paras+' абз.':'')+(L.paras&&L.pages?' и ':'')+(L.pages?L.pages+' стр.':'')+(L.left?' · '+etaTxt(L.eta):'')+(pendingExport&&pendingExport.id===book.id?' · потом скачается '+pendingExport.kind.toUpperCase():'')}
 let prepT=0;
 function prepTick(){
   clearTimeout(prepT);if(!prepActive())return;const st=prepStats();updatePlayer();
@@ -2220,7 +2231,7 @@ function updatePlayer(){
   const m=MODE_LBL[S.voice]||MODE_LBL.tr;
   const sl=langName(book.srcLang),tl=langName(S.lang);
   const ps=prepStats();
-  $('pSub').textContent=(ps?'Готовлю без связи '+ps.pct+'% · ':'')+(on?'Читаю · ':resumeAt?'Пауза · продолжу с этого места · ':'')+m[1]+' · '+(S.voice==='src'?sl:S.voice==='both'?sl+' → '+tl:tl);
+  $('pSub').textContent=(ps?prepLine()+' · ':'')+(on?'Читаю · ':resumeAt?'Пауза · продолжу с этого места · ':'')+m[1]+' · '+(S.voice==='src'?sl:S.voice==='both'?sl+' → '+tl:tl);
   $('pPlay').innerHTML=on?ICON.pause:ICON.play;$('pPlay').setAttribute('aria-label',on?'Пауза':'Слушать');
   $('pMode').textContent=m[0]+' · '+rateTxt(S.rate);
 }
@@ -2958,7 +2969,7 @@ async function exportBook(kind,auto){
   if(!book)return;
   if(!auto&&!$('expAutoL').hidden&&$('expAuto').checked){const st=expStats();
     if(st.pend||st.pct<100){$('expSheet').hidden=true;pendingExport={id:book.id,kind};startPrep(false,0);
-      toast('Распознаю и перевожу всю книгу ('+(st.pend?st.pend+' стр. не распознано, ':'')+'переведено '+st.pct+'%). Ход виден в плеере. Когда всё будет готово, файл '+kind.toUpperCase()+' скачается сам.',9000);return}}const o={notes:$('expNotes').checked,gloss:$('expGloss').checked,pics:$('expPics').checked&&!$('expPics').closest('label').hidden};
+      toast('Распознаю и перевожу всю книгу. Ход и сколько осталось времени — внизу в плеере. Когда всё будет готово, файл '+kind.toUpperCase()+' скачается сам, держите вкладку открытой.',9000);return}}const o={notes:$('expNotes').checked,gloss:$('expGloss').checked,pics:$('expPics').checked&&!$('expPics').closest('label').hidden};
   $('expSheet').hidden=true;const name=(book.title||'книга').replace(/[\\/:*?"<>|]/g,'_').slice(0,80);
   try{
     toast('Собираю книгу…',0);
