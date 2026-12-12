@@ -2738,10 +2738,18 @@ async function saveFile(name,blob){
   if(dl){await dl.save({filename:name,data:blob});return}
   if(isIOS&&navigator.canShare){let file=null;try{file=new File([blob],name,{type:blob.type||'application/octet-stream'})}catch(e){}
     if(file&&navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:name});return}
+      try{await navigator.share({files:[file],title:name});savedNote(name,blob,'ios');return}
       catch(e){if(e&&e.name==='AbortError')return;await shareSheet(file);return}}}
-  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);savedNote(name,blob);
 }
+/* after a download, say where the file went: browsers save to the Downloads folder unless set to ask */
+function savedNote(name,blob,how){
+  const mb=blob&&blob.size?' ('+(blob.size>1048576?(blob.size/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(blob.size/1024))+' КБ')+')':'';
+  const mac=/Mac/.test(navigator.platform||'')&&!isIOS,android=/Android/i.test(navigator.userAgent);
+  const where=how==='ios'?'Он сохранён туда, что вы выбрали в меню. Если выбрали «Сохранить в Файлы»: приложение «Файлы» → «На iPhone» → «Загрузки».'
+    :android?'Он в папке «Download»: откройте приложение «Файлы» → «Загрузки».'
+    :'Он в папке «Загрузки» (Downloads). Список загрузок браузера: '+(mac?'Cmd+Option+L':'Ctrl+J')+'. Если браузер спросил, куда сохранить, файл там, где вы выбрали.';
+  toast('Файл скачан: «'+name+'»'+mb+'. '+where,15000)}
 // the book's content as a list of sections: a page (or a chapter of a flowing book) with its picture and paragraphs
 async function expSections(withPics,onStep){
   const secs=[];let cur=null,lastImg=-1;
