@@ -1038,13 +1038,14 @@ function prepIds(A,n,pages){
 }
 function prepStats(){
   if(!prepActive())return null;let tot=0,ok=0;
-  for(let i=prep.from;i<book.paras.length;i++){const q=book.paras[i];if(q.marker)continue;tot++;if(isText(q)&&(getTr(q.id)||srcLangOf(q)===S.lang))ok++}
+  for(let i=prep.from;i<book.paras.length;i++){const q=book.paras[i];if(q.marker||!isText(q))continue;tot++;if(getTr(q.id)||srcLangOf(q)===S.lang||failed.has(S.lang+':'+q.id))ok++}
   return {tot,ok,pct:tot?Math.floor(ok/tot*100):100};
 }
 let prepT=0;
 function prepTick(){
   clearTimeout(prepT);if(!prepActive())return;const st=prepStats();updatePlayer();
-  if(st&&st.ok>=st.tot&&!book.paras.some((q,i)=>i>=prep.from&&(q.ocr!=null||q.pend!=null))){toast('Книга готова для чтения без связи: всё распознано и переведено.',6000);prep=null;updatePlayer();
+  /* pictures without text and pages the translator gave up on no longer keep the book 'not ready' forever */
+  if(st&&st.ok>=st.tot&&!book.paras.some((q,i)=>i>=prep.from&&((q.ocr!=null&&!failed.has('ocr:'+q.id))||q.pend!=null))){toast('Книга готова для чтения без связи: всё распознано и переведено.',6000);prep=null;updatePlayer();
     if(pendingExport&&pendingExport.id===book.id){const k=pendingExport.kind;pendingExport=null;setTimeout(()=>exportBook(k,true),800)}return}
   if(prep.quiet&&book.extract&&book.paras.some(q=>q.pend!=null)){prepT=setTimeout(prepTick,4000);return}
   pump();ocrPump();prepT=setTimeout(prepTick,4000);

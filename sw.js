@@ -1,6 +1,6 @@
 // Keeps the reader working without internet: the page and its libraries are saved on the phone.
 // The page itself is fetched fresh when online (to get updates) and taken from the phone when offline.
-const CACHE='chitalka-v37';
+const CACHE='chitalka-v38';
 const LIBS=[
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
