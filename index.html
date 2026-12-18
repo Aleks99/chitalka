@@ -2252,7 +2252,7 @@ function langPill(){const b=$('langBtn');if(!b)return;if(!book){b.hidden=true;re
 function setTargetLang(l){if(!book)return;S.lang=l;saveS();if(sel)sel.value=l;[...failed].forEach(k=>{if(!k.startsWith('ocr:'))failed.delete(k)});book.paras.forEach(p=>fill(p.id));langPill();updatePlayer();pump();trSoon(true)}
 function updateLangNote(){langPill();$('langNote').textContent='Язык оригинала этой книги: '+langName(book.srcLang)+'. Переводы и распознанный текст сохраняются, второй раз их делать не нужно.'}
 $('setBtn').onclick=()=>{
-  sel.value=S.lang;$('shSrc').checked=S.showSrc;$('shTr').checked=S.showTr;$('shNote').checked=S.showNote;$('lowMem').checked=!!S.lowMem;$('fbSrc').checked=S.fallbackSrc===true;$('autoPrep').checked=S.autoPrep!==false;$('resumeLast').checked=S.resumeLast!==false;$('keepOn').checked=S.keepOn!==false;
+  sel.value=S.lang;$('shSrc').checked=S.showSrc;$('shTr').checked=S.showTr;$('shNote').checked=S.showNote;$('lowMem').checked=!!S.lowMem;$('fbSrc').checked=S.fallbackSrc===true;$('autoPrep').checked=S.autoPrep!==false;$('resumeLast').checked=S.resumeLast===true;$('keepOn').checked=S.keepOn!==false;
   $(S.order==='tr'?'ordTr':'ordSrc').checked=true;$('fsVal').textContent=S.fs;syncVoicePanel();
   $('voiceNote').textContent=tts?'Голоса берутся из системы телефона. Если нужного голоса нет: iPhone — Настройки → Универсальный доступ → Устный контент → Голоса; Android — Настройки → Синтез речи. Там же можно скачать улучшенные голоса.':'Этот браузер не умеет озвучивать текст.';
   syncVoiceUI();$('sheet').hidden=false;$('setClose').focus();
@@ -2376,7 +2376,7 @@ function sampleMeta(){return {id:SAMPLE_ID,title:'Персиковый исто�
 let resumed=false;
 let userActed=false;['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{userActed=true},{capture:true,once:true}));
 function resumeLast(){
-  if(resumed||S.resumeLast===false||userActed)return;
+  if(resumed||S.resumeLast!==true||userActed)return;
   if(book&&book.id!==SAMPLE_ID){resumed=true;return}
   const last=[...metaMap.values()].filter(m=>!m.builtin&&m.lastOpened&&!m.done).sort((a,b)=>b.lastOpened-a.lastOpened)[0];
   if(!last)return;resumed=true;
@@ -2648,9 +2648,11 @@ async function importFiles(files){
   if(groups.length===1)openShelfBook(ids[0],groups[0]);
   else toast(added?'На полку добавлено: '+added+' '+plural(added,'книга','книги','книг'):'Эти книги уже есть на полке',3500);
 }
+let openSeq=0;
 async function openShelfBook(id,files){
-  const m=metaMap.get(id);
+  const my=++openSeq;resumed=true;const m=metaMap.get(id);
   if(m&&Cloud.ok&&id!==SAMPLE_ID){try{const d=await Promise.race([ccol('books').doc(cbid(id)).get(),sleep(800).then(()=>null)]);const c=d&&d.data();if(c&&(c.posT||0)>(m.posT||0)+3000&&c.pos){m.pos=c.pos;m.posT=c.posT;m.progress=c.progress;store.set('par.pos.'+id,c.pos);if(book&&book.id===id&&!playing){hideShelf();jumpToRemote(c.pos);return}}}catch(e){}}
+  if(my!==openSeq)return;
   if(id===SAMPLE_ID){hideShelf();if(!book||book.id!==SAMPLE_ID){stopPlay();await openBook(sampleBook())}if(m)shelfTouch(id,{lastOpened:Date.now()});return}
   if(book&&book.id===id){hideShelf();if(m)shelfTouch(id,{lastOpened:Date.now()});return}
   if(!files)files=await localFiles(id);
@@ -2661,7 +2663,9 @@ async function openShelfBook(id,files){
     catch(e){toast('Не удалось загрузить книгу из облака. Проверьте интернет и попробуйте ещё раз.',5000);return}
     finally{clearInterval(iv)}
   }
+  if(my!==openSeq)return;
   if(!files||!files.length){m.cloudErr='nofile';renderShelf();toast('Файл этой книги не сохранился ни на телефоне, ни в облаке. Добавьте его ещё раз через «+»: книга останется на месте, а файл на этот раз уйдёт в облако.',7000);return}
+  if(my!==openSeq)return;
   hideShelf();
   if(m)shelfTouch(id,{lastOpened:Date.now()});
   store.set('par.opening',{id,t:Date.now()});
@@ -3304,10 +3308,13 @@ function miniClose(silent){
 }
 $('pMini').addEventListener('pointerdown',()=>{try{miniPrepare()}catch(e){}});
 $('pMini').onclick=()=>{if(mini.on)miniClose();else miniOpen()};
-function bgPause(){try{if(bgAudio)bgAudio.pause()}catch(e){}try{navigator.mediaSession.playbackState='paused'}catch(e){}}
+// пауза: «тихий звук» продолжает идти, поэтому телефон не «отпускает» читалку и кнопка в наушниках снова её включает.
+// Если пауза дольше 20 минут — звук выключается, чтобы не тратить батарею.
+let holdT=0;
+function bgPause(){try{navigator.mediaSession.playbackState='paused'}catch(e){}clearTimeout(holdT);holdT=setTimeout(()=>{if(!playing||softPaused){try{bgAudio&&bgAudio.pause()}catch(e){}}},20*60000)}
 function bgResume(){try{if(bgAudio){const pr=bgAudio.play();if(pr&&pr.catch)pr.catch(()=>{})}}catch(e){}try{navigator.mediaSession.playbackState='playing'}catch(e){}}
 function bgStop(keep){
-  try{if(bgAudio)bgAudio.pause()}catch(e){}
+  if(keep)bgPause();else try{if(bgAudio)bgAudio.pause()}catch(e){}
   // stay the phone's "now playing" app while paused, so the headphone button comes back here
   try{if('mediaSession' in navigator)navigator.mediaSession.playbackState='paused'}catch(e){}
   if(wake){try{wake.release()}catch(e){}wake=null}
