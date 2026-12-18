@@ -1362,7 +1362,7 @@ reader.addEventListener('scroll',()=>{
 },{passive:true});
 function savePos(p){
   if(!book||!p||book.id===SAMPLE_ID)return;const i=idxById.get(p.id);if(i==null)return;
-  store.set('par.pos.'+book.id,{id:p.id,page:p.page});
+  store.set('par.pos.'+book.id,{id:p.id,page:p.page});markLocal(book.id);
   const pr=book.paged&&book.nPages&&p.page!=null?(p.page+1)/book.nPages:(book.paras.length>1?i/(book.paras.length-1):0);
   shelfTouch(book.id,{progress:Math.max(pr,0),pos:{id:p.id,page:p.page==null?null:p.page},lastOpened:Date.now()});
 }
@@ -2384,7 +2384,7 @@ let userActed=false;['pointerdown','keydown','touchstart'].forEach(ev=>document.
 function resumeLast(){
   if(resumed||S.resumeLast!==true||userActed)return;
   if(book&&book.id!==SAMPLE_ID){resumed=true;return}
-  const last=[...metaMap.values()].filter(m=>!m.builtin&&m.lastOpened&&!m.done).sort((a,b)=>b.lastOpened-a.lastOpened)[0];
+  const last=[...metaMap.values()].filter(m=>!m.builtin&&m.lastOpened&&!m.done).sort((a,b)=>localRank(b)-localRank(a))[0];
   if(!last)return;resumed=true;
   toast('Продолжаю «'+last.title+'» с того места, где вы остановились',3500);
   openShelfBook(last.id);
@@ -2554,7 +2554,7 @@ function renderShelf(){
   const cs=$('cloudStat');if(cs){cs.className='cstat '+(Cloud.ok&&!Cloud.err&&Cloud.as?'ok':Cloud.ok===false&&Cloud.why?'bad':'wait');
     cs.textContent=Cloud.ok&&!Cloud.err&&Cloud.as?'☁ Облако подключено':Cloud.err?'☁ Ошибка облака: '+Cloud.err:Cloud.why?'☁ Облако не подключено: '+Cloud.why:'☁ Подключаю облако…'}
   // continue reading
-  const cont=list.filter(m=>m.lastOpened&&!m.done).sort((a,b)=>b.lastOpened-a.lastOpened).slice(0,12);
+  const cont=list.filter(m=>m.lastOpened&&!m.done).sort((a,b)=>localRank(b)-localRank(a)).slice(0,12);
   $('contWrap').hidden=!cont.length;
   const cw=$('cont');cw.textContent='';
   for(const m of cont){
@@ -2597,6 +2597,10 @@ function renderShelf(){
 }
 async function saveMeta(m){metaMap.set(m.id,m);cloudMeta(m);await packCover(m);if(shelfOK)try{await DB.put('meta',m)}catch(e){}}
 let touchT=0;
+// какую книгу читали последней на этом устройстве: её открывает автозапуск и её показывает первой «Продолжить чтение».
+// Время из облака сюда не попадает — поэтому книга, открытая на компьютере, не перебивает книгу на телефоне.
+function markLocal(id){if(id&&id!==SAMPLE_ID)store.set('par.lastLocal',{id,t:Date.now()})}
+function localRank(m){const L=store.get('par.lastLocal',null);return L&&L.id===m.id?1e15:(m.lastOpened||0)}
 function shelfTouch(id,patch){
   const m=metaMap.get(id);if(!m)return;Object.assign(m,patch);
   if(patch.progress!=null&&patch.progress>=0.985&&!m.done)m.done=true;
@@ -2623,7 +2627,7 @@ async function importFiles(files){
       const m=old||{id,title:(g.length>1&&fmt==='Фото')?'Фото страниц':(f.name||'Книга').replace(/\.(fb2\.zip|\w+)$/i,''),fmt,size:g.reduce((a,x)=>a+x.size,0),
         added:Date.now(),lastOpened:Date.now(),progress:0,fav:false,want:false,done:false,pages:fmt==='Фото'?g.length:null,cover:null};
       upFiles.set(id,g);metaMap.set(id,m);
-      hideShelf();store.set('par.opening',{id,t:Date.now()});
+      hideShelf();markLocal(id);store.set('par.opening',{id,t:Date.now()});
       const openP=openFilesAsBook(g,id);
       (async()=>{
         try{await openP}catch(e){}
@@ -2660,7 +2664,7 @@ async function openShelfBook(id,files){
   if(m&&Cloud.ok&&id!==SAMPLE_ID){try{const d=await Promise.race([ccol('books').doc(cbid(id)).get(),sleep(800).then(()=>null)]);const c=d&&d.data();if(c&&(c.posT||0)>(m.posT||0)+3000&&c.pos){m.pos=c.pos;m.posT=c.posT;m.progress=c.progress;store.set('par.pos.'+id,c.pos);if(book&&book.id===id&&!playing){hideShelf();jumpToRemote(c.pos);return}}}catch(e){}}
   if(my!==openSeq)return;
   if(id===SAMPLE_ID){hideShelf();if(!book||book.id!==SAMPLE_ID){stopPlay();await openBook(sampleBook())}if(m)shelfTouch(id,{lastOpened:Date.now()});return}
-  if(book&&book.id===id){hideShelf();if(m)shelfTouch(id,{lastOpened:Date.now()});return}
+  if(book&&book.id===id){hideShelf();if(m)shelfTouch(id,{lastOpened:Date.now()});markLocal(id);return}
   if(!files)files=await localFiles(id);
   if(!files&&upFiles.has(id)&&await filesOk(upFiles.get(id)))files=upFiles.get(id);
   if((!files||!files.length)&&m&&m.uploaded&&m.parts){
@@ -2673,7 +2677,7 @@ async function openShelfBook(id,files){
   if(!files||!files.length){m.cloudErr='nofile';renderShelf();toast('Файл этой книги не сохранился ни на телефоне, ни в облаке. Добавьте его ещё раз через «+»: книга останется на месте, а файл на этот раз уйдёт в облако.',7000);return}
   if(my!==openSeq)return;
   hideShelf();
-  if(m)shelfTouch(id,{lastOpened:Date.now()});
+  if(m)shelfTouch(id,{lastOpened:Date.now()});markLocal(id);
   store.set('par.opening',{id,t:Date.now()});
   await openFilesAsBook(files,id);
 }
