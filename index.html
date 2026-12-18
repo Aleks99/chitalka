@@ -2026,7 +2026,10 @@ function voiceFor(lang){
   const want=S.gender==='male'?'m':'f';let c=a.filter(v=>genderOf(v)===want);if(!c.length)c=a;
   return c.slice().sort((x,y)=>vq(y)-vq(x))[0];
 }
-function speak(text,lang,tok){return new Promise(res=>{
+async function speak(text,lang,tok){
+  if(softPaused&&tok===playTok)await waitFor(()=>!softPaused,tok,6*3600000);
+  return speak1(text,lang,tok)}
+function speak1(text,lang,tok){return new Promise(res=>{
   if(!text||tok!==playTok)return res();
   const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]?LANGS[lang][2]:lang;const v=voiceFor(lang);u.pitch=pitchFor(lang,v);if(v)u.voice=v;u.rate=S.rate;
   let done=false;const fin=()=>{if(!done){done=true;clearInterval(keep);res()}};u.onend=fin;u.onerror=fin;
@@ -2040,7 +2043,7 @@ function poke(){for(const w of [...waiters])w()}
 function waitFor(cond,tok,ms){return new Promise(res=>{const t0=Date.now();let tm=0;
   const chk=()=>{if(cond()||tok!==playTok||Date.now()-t0>ms){waiters.delete(chk);clearTimeout(tm);res();return true}return false};
   if(chk())return;waiters.add(chk);(function loop(){tm=setTimeout(()=>{if(!chk())loop()},1000)})()})}
-let fbNoted=false,resumeAt=null,curPos=null,softPaused=false,jumpTo=null;
+let fbNoted=false,resumeAt=null,curPos=null,softPaused=false,jumpTo=null,jumpAt=null;
 async function playFrom(id,frac,at){
   if(!tts||!book)return;
   if(S.voice==='off'){S.voice=S.lastVoice||'tr';saveS();syncVoiceUI()}
@@ -2056,9 +2059,9 @@ async function playFrom(id,frac,at){
     if(p.ocr!=null||p.pend!=null){
       const isO=p.ocr!=null;need.add(p.id);ocrPump();
       await waitFor(()=>!idxById.has(p.id)||(isO&&(failed.has('ocr:'+p.id)||!canSee||sampleState!=='ok'))||jumpTo,tok,15*60000);
-      if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(j!=null){i=j;continue}}
+      if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(jumpAt){at=jumpAt;f=0;jumpAt=null}if(j!=null){i=j;continue}}
       if(tok!==playTok)return;
-      if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(j!=null){i=j;continue}}
+      if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(jumpAt){at=jumpAt;f=0;jumpAt=null}if(j!=null){i=j;continue}}
       // find the place again by id: pages recognised earlier in the book shift all positions after them
       if(idxById.has(p.id)){i=idxById.get(p.id)+1;continue}
       {const j=idxById.get(playId);if(j!=null){i=j;continue}const k=book.paras.findIndex(q=>q.page===p.page);if(k>=0){i=k;continue}}
@@ -2096,7 +2099,7 @@ async function playFrom(id,frac,at){
     }
     if(isText(p)){f=0;at=null}
     if(tok!==playTok)return;
-    if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(j!=null){i=j;continue}}
+    if(jumpTo){const j=idxById.get(jumpTo);jumpTo=null;if(jumpAt){at=jumpAt;f=0;jumpAt=null}if(j!=null){i=j;continue}}
     i=idxById.get(p.id);i=i==null?null:i+1;
   }
   if(tok===playTok)stopPlay();
@@ -2119,18 +2122,21 @@ let lastCmd=0;
 function pauseReading(){
   if(!playing||softPaused)return;
   resumeAt=curPos?{...curPos}:null;
-  if(tts&&tts.speaking){softPaused=true;try{tts.pause()}catch(e){}bgPause();updatePlayer();return}
-  stopPlay(true);
+  // чтение не останавливается совсем, а замирает: так кнопка наушников потом может его продолжить
+  softPaused=true;try{if(tts&&tts.speaking)tts.pause()}catch(e){}bgPause();updatePlayer();
 }
 function resumeReading(){
   if(!book)return;
   if(playing&&softPaused){
+    const r=resumeAt||curPos,held=tts&&(tts.speaking||tts.paused);
     softPaused=false;bgResume();
-    // iPhone's voice does not continue after a pause from the headphones: start the held sentence again
-    if(isIOS){const r=resumeAt||curPos;if(r&&idxById.has(r.id)){try{tts.resume();tts.cancel()}catch(e){}playFrom(r.id,0,{...r});return}}
-    try{tts.resume()}catch(e){}updatePlayer();
-    // if the phone dropped the held sentence, start again from it
-    const tok=playTok;setTimeout(()=>{if(tok===playTok&&playing&&!softPaused&&tts&&!tts.speaking){const r=resumeAt||curPos;if(r&&idxById.has(r.id))playFrom(r.id,0,{...r})}},900);
+    // iPhone не продолжает речь после паузы с наушников, а новую речь кнопке начать не даёт.
+    // Поэтому прерываем замершую фразу, и уже идущая цепочка чтения сама начинает её заново.
+    const restart=()=>{if(r&&idxById.has(r.id)){jumpTo=r.id;jumpAt={...r}}try{tts.resume()}catch(e){}try{tts.cancel()}catch(e){}poke();updatePlayer()};
+    if(isIOS&&held){restart();return}
+    try{tts.resume()}catch(e){}poke();updatePlayer();
+    // если телефон за время паузы потерял фразу — начинаем её заново тем же способом
+    const tok=playTok;setTimeout(()=>{if(tok===playTok&&playing&&!softPaused&&tts&&!tts.speaking&&!tts.pending)restart()},900);
     return;
   }
   if(playing)return;
@@ -3324,7 +3330,7 @@ document.addEventListener('visibilitychange',()=>{
   if(playing)keepScreen();
   if(spreadLate&&book&&hasPages()){spreadLate=false;showSpread(spread,true)}
   // back on screen: if the system silenced the voice, continue from the same sentence
-  if(wasPlaying&&playing&&tts&&!tts.speaking){const at=curPos&&curPos.id===playId?{...curPos}:null;setTimeout(()=>{if(playing&&!tts.speaking)playFrom(playId,0,at)},400)}
+  if(wasPlaying&&playing&&!softPaused&&tts&&!tts.speaking){const at=curPos&&curPos.id===playId?{...curPos}:null;setTimeout(()=>{if(playing&&!tts.speaking)playFrom(playId,0,at)},400)}
 });
 $('resumeLast').onchange=e=>{S.resumeLast=e.target.checked;saveS()};
 $('autoPrep').onchange=e=>{S.autoPrep=e.target.checked;saveS();if(S.autoPrep)startPrep(true);else if(prep&&prep.quiet){prep=null;updatePlayer()}};
