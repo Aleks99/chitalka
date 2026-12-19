@@ -2143,16 +2143,23 @@ function resumeReading(){
     // iPhone не продолжает речь после паузы с наушников, а новую речь кнопке начать не даёт.
     // Поэтому прерываем замершую фразу, и уже идущая цепочка чтения сама начинает её заново.
     const restart=()=>{if(r&&idxById.has(r.id)){jumpTo=r.id;jumpAt={...r}}try{tts.resume()}catch(e){}try{tts.cancel()}catch(e){}poke();updatePlayer()};
-    if(isIOS&&held){restart();return}
+    if(isIOS&&held){restart();revive(r);return}
     try{tts.resume()}catch(e){}poke();updatePlayer();
     // если телефон за время паузы потерял фразу — начинаем её заново тем же способом
     const tok=playTok;setTimeout(()=>{if(tok===playTok&&playing&&!softPaused&&tts&&!tts.speaking&&!tts.pending)restart()},900);
-    return;
+    revive(r);return;
   }
-  if(playing)return;
+  // «читаю», но голос молчит (телефон оборвал речь, например когда вынули наушник) — начинаем с той же фразы
+  if(playing){revive(resumeAt||curPos);return}
   if(resumeAt&&idxById.has(resumeAt.id)){const r=resumeAt;playFrom(r.id,0,r);return}
   playFrom(activeId||book.paras[current].id);
 }
+/* последняя страховка: если через 2 с после «продолжить» голос так и не зазвучал (цепочка чтения умерла за паузу),
+   начинаем ту же фразу заново напрямую */
+function revive(r){const tok=playTok,quiet=()=>tok===playTok&&playing&&!softPaused&&tts&&!tts.speaking&&!tts.pending;
+  // проверяем трижды подряд, чтобы не спутать с обычной паузой между фразами
+  setTimeout(()=>{if(!quiet())return;setTimeout(()=>{if(!quiet())return;setTimeout(()=>{if(!quiet())return;
+    const at=r&&idxById.has(r.id)?r:(curPos&&idxById.has(curPos.id)?curPos:null);playFrom(at?at.id:playId,0,at?{...at}:undefined)},400)},400)},1800)}
 function cmd(fn){const t=Date.now();if(t-lastCmd<350)return;lastCmd=t;fn()}
 $('pPlay').onclick=()=>{if(playing&&!softPaused)pauseReading();else resumeReading()};
 $('pPrev').onclick=()=>stepPara(-1);$('pNext').onclick=()=>stepPara(1);
@@ -3255,7 +3262,11 @@ function setMediaHandlers(){
 }
 function bgStart(){
   try{miniPrepare()}catch(e){}
-  try{if(!bgAudio){bgAudio=new Audio(silentWav());bgAudio.loop=true;bgAudio.volume=0.01;bgAudio.setAttribute('playsinline','')}
+  try{if(!bgAudio){bgAudio=new Audio(silentWav());bgAudio.loop=true;bgAudio.volume=0.01;bgAudio.setAttribute('playsinline','');
+      // телефон сам ставит звук на паузу, когда наушник вынули, и сам включает, когда вставили:
+      // читалка следует за ним (сама она глушит этот звук только когда чтение уже на паузе или остановлено)
+      bgAudio.addEventListener('pause',()=>{if(playing&&!softPaused)cmd(pauseReading)});
+      bgAudio.addEventListener('play',()=>{if(playing&&softPaused)cmd(resumeReading)})}
     const pr=bgAudio.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}
   keepScreen();
   try{if('mediaSession' in navigator){
