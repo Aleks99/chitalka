@@ -239,7 +239,17 @@ input[type=range]{width:55%;accent-color:var(--accent)}
 .seek{display:flex;align-items:center;gap:12px;padding-block:6px;background:var(--surface);border-top:1px solid var(--line);min-width:0}
 .seek input{flex:1;min-width:0;accent-color:var(--accent);height:28px;margin:0}
 .seek-n,.seek-p{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-2);white-space:nowrap}
-.seek-n{min-width:64px;font-weight:600}.seek-p{min-width:44px;text-align:right;color:var(--muted)}
+.seek-n{min-width:64px;font-weight:600;font-family:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+.seek-n:hover{border-color:var(--accent)}
+.goto{position:fixed;z-index:40;left:12px;bottom:12px;width:min(340px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.25);padding:14px}
+.goto h3{margin:0 0 10px;font-size:15px}
+.goto-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.goto input{flex:1;min-width:0;font:inherit;font-size:28px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.goto .of{font-size:15px;color:var(--muted);white-space:nowrap}
+.goto-st{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.goto-st button,.goto-go button{font:inherit;font-size:15px;font-weight:600;padding:10px 0;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.goto-go{display:grid;grid-template-columns:1fr 2fr;gap:6px}
+.goto-go .go{background:var(--accent);color:#fff;border-color:var(--accent)}.seek-p{min-width:44px;text-align:right;color:var(--muted)}
 .seek-tip{position:fixed;z-index:30;transform:translate(-50%,-100%);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;padding:6px 10px;border-radius:8px;pointer-events:none;font-variant-numeric:tabular-nums}
 [data-secret]{-webkit-text-security:disc;text-security:disc}[data-secret]:focus{-webkit-text-security:none;text-security:none}
 .keyin{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -328,7 +338,7 @@ input[type=range]{width:55%;accent-color:var(--accent)}
 
   <main class="reader gut" id="reader"><div id="paras"></div></main>
 
-  <div class="seek gut" id="seek"><span class="seek-n" id="seekN">1/1</span><input type="range" id="seekR" min="1" max="1" value="1" aria-label="Перейти к странице"><span class="seek-p" id="seekP">0%</span></div>
+  <div class="seek gut" id="seek"><button type="button" class="seek-n" id="seekN" aria-label="Ввести номер страницы">1/1</button><input type="range" id="seekR" min="1" max="1" value="1" aria-label="Перейти к странице"><span class="seek-p" id="seekP">0%</span></div>
   <footer class="player gut" id="player">
     <button class="icon-btn" id="pPrev" type="button" aria-label="Предыдущий абзац"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
     <button class="play" id="pPlay" type="button" aria-label="Слушать"></button>
@@ -2211,6 +2221,26 @@ function jumpTo_(v){
   resumeAt=null;lockUntil=Date.now()+1200;scrollToId(id,false);current=idxById.get(id);setActive(id);syncSpread(id,true);
   if(playing)playFrom(id);
 }
+/* tap the page number left of the slider to type an exact page, or step it by 1 or 10 */
+(function(){const n=$('seekN');let box=null;
+  const close=moved=>{if(box){box.remove();box=null;document.removeEventListener('pointerdown',away,true);
+    if(moved!==true&&book&&book.paged){const si=seekInfo();if(si)showSpread(Math.floor((si.val-1)/2))}}};
+  const away=e=>{if(box&&!box.contains(e.target)&&e.target!==n)close()};
+  n.onclick=()=>{if(box){close();return}const si=seekInfo();if(!si)return;
+    box=document.createElement('div');box.className='goto';box.setAttribute('role','dialog');
+    const unit=book&&book.paged?'Страница':'Абзац';
+    box.innerHTML='<h3>'+unit+'</h3><div class="goto-row"><input type="number" inputmode="numeric" min="1" aria-label="'+unit+'"><span class="of"></span></div>'
+      +'<div class="goto-st"><button type="button" data-d="-10">−10</button><button type="button" data-d="-1">−1</button><button type="button" data-d="1">+1</button><button type="button" data-d="10">+10</button></div>'
+      +'<div class="goto-go"><button type="button" class="no">Отмена</button><button type="button" class="go">Перейти</button></div>';
+    document.body.appendChild(box);
+    const inp=box.querySelector('input'),fix=v=>Math.max(1,Math.min(si.max,Math.round(+v||1)));
+    inp.max=si.max;inp.value=si.val;box.querySelector('.of').textContent='из '+si.max;
+    const go=()=>{const v=fix(inp.value);close(true);updateSeek();jumpTo_(v);setTimeout(updateSeek,400)};
+    box.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{inp.value=fix((+inp.value||si.val)+ +b.dataset.d);if(book&&book.paged)showSpread(Math.floor((inp.value-1)/2))});
+    box.querySelector('.go').onclick=go;box.querySelector('.no').onclick=close;
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}else if(e.key==='Escape')close()});
+    setTimeout(()=>{inp.focus();inp.select();document.addEventListener('pointerdown',away,true)},30)};
+})();
 (function(){const r=$('seekR');let tip=null,t=0;
   const show=()=>{const max=+r.max,v=+r.value;seekLabel(v,max);
     if(!tip){tip=document.createElement('div');tip.className='seek-tip';document.body.appendChild(tip)}
